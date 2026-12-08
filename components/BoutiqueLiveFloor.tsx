@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Box, Typography } from '@/components/ui';
 import PillButton from '@/components/PillButton';
@@ -22,34 +22,30 @@ const CATEGORY_SUBTITLES: Record<string, string> = {
   'thermal & more': 'Daily active essentials',
 };
 
-const BOUTIQUE_STOPS = [
-  { id: 'foyer', step: '01', label: 'Boutique Foyer' },
-  { id: 'aisles', step: '02', label: 'Category Aisles' },
-  { id: 'featured-rack', step: '03', label: 'Featured Rack' },
-  { id: 'stylist-counter', step: '04', label: 'Stylist Counter' },
-];
-
-const LIVE_PULSE_MESSAGES = [
-  'Cherthala & Alappuzha Boutiques Open • Personal Fit Assistance Available',
-  'New Arrivals Live • Breathable Cotton, Seamless & Bridal Essentials',
-  'Instant WhatsApp Concierge • Check Sizes, Colors & Multi-Item Bills',
-];
-
-const BRAND_HIGHLIGHTS = [
+const STORE_ZONES = [
   {
-    badge: '01',
-    title: 'Curated Comfort & Fit',
-    desc: 'Breathable cottons, seamless silhouettes, and supportive everyday styles.',
+    id: 'entrance',
+    code: '01',
+    title: 'Boutique Entrance',
+    subtitle: 'Step past the velvet curtain into Fluffy Bloom',
   },
   {
-    badge: '02',
-    title: 'Cherthala & Alappuzha',
-    desc: 'Visit our showrooms for personalized fit assistance and exclusive collections.',
+    id: 'aisles',
+    code: '02',
+    title: 'Category Aisles',
+    subtitle: 'Walk through dedicated racks & collections',
   },
   {
-    badge: '03',
-    title: 'Instant WhatsApp Concierge',
-    desc: 'Check size availability, colors, and new arrivals directly on WhatsApp.',
+    id: 'featured',
+    code: '03',
+    title: 'Featured Showcase',
+    subtitle: 'Handpicked bestsellers & comfort staples',
+  },
+  {
+    id: 'counter',
+    code: '04',
+    title: 'Stylist Counter',
+    subtitle: 'Instant WhatsApp sizing & Cherthala / Alappuzha visits',
   },
 ];
 
@@ -84,172 +80,133 @@ export default function BoutiqueLiveFloor({
   uniqueProducts: any[];
   whatsappRaw?: string;
 }) {
-  const [activeStop, setActiveStop] = useState<string>('foyer');
-  const [pulseIdx, setPulseIdx] = useState<number>(0);
-  const [activeAisleKey, setActiveAisleKey] = useState<string | number | null>(null);
+  const [enteredStore, setEnteredStore] = useState(false);
+  const [currentZone, setCurrentZone] = useState<string>('entrance');
+  const [selectedAisleIdx, setSelectedAisleIdx] = useState<number>(0);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setPulseIdx((prev) => (prev + 1) % LIVE_PULSE_MESSAGES.length);
-    }, 3600);
-    return () => window.clearInterval(timer);
-  }, []);
+  const visibleCategories = useMemo(
+    () => (Array.isArray(cats) ? cats.slice(0, 6) : []),
+    [cats]
+  );
 
-  useEffect(() => {
-    const ids = BOUTIQUE_STOPS.map((s) => s.id);
-    const elements = ids
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => Boolean(el));
+  const activeCategory =
+    visibleCategories[selectedAisleIdx] || visibleCategories[0] || null;
 
-    if (elements.length === 0 || typeof IntersectionObserver === 'undefined') return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible[0]?.target?.id) {
-          setActiveStop(visible[0].target.id);
-        }
-      },
-      { rootMargin: '-20% 0px -55% 0px', threshold: 0.1 }
-    );
-
-    elements.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, []);
-
-  const handleJumpToZone = (id: string) => {
-    setActiveStop(id);
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const focusZone = (zoneId: string) => {
+    setEnteredStore(true);
+    setCurrentZone(zoneId);
+    const target = document.getElementById(`zone-${zoneId}`);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
+
+  const activeCatId = activeCategory?._id || activeCategory?.id || '';
+  const activeCatWaText = encodeURIComponent(
+    activeCategory
+      ? `Hello Fluffy Bloom! I am browsing ${activeCategory.name} and would like to know available sizes and colors.`
+      : 'Hello Fluffy Bloom! I would like to know more about your collections.'
+  );
 
   return (
     <Box
       sx={{
         pb: 10,
         overflowX: 'hidden',
-        '@keyframes pulseGlow': {
-          '0%, 100%': { opacity: 1, transform: 'scale(1)' },
-          '50%': { opacity: 0.45, transform: 'scale(1.25)' },
-        },
-        '@keyframes floatSlow': {
-          '0%, 100%': { transform: 'translateY(0px)' },
-          '50%': { transform: 'translateY(-6px)' },
-        },
+        background:
+          'radial-gradient(circle at 50% 0%, rgba(255, 46, 147, 0.09) 0%, transparent 42%)',
       }}
     >
-      {/* LIVE WALK-IN BOUTIQUE DIRECTORY & STORE PULSE BAR */}
+      {/* STICKY BOUTIQUE FLOOR NAVIGATOR (WALK-IN BAR) */}
       <Box
-        component="nav"
-        aria-label="Boutique Walk-In Guide"
         sx={{
           ...containerSx,
-          pt: { xs: 2, md: 3 },
+          pt: { xs: 2, md: 2.75 },
+          pb: 1.5,
         }}
       >
         <Box
           sx={{
-            px: { xs: 1.5, sm: 2.25 },
-            py: 1.1,
-            borderRadius: { xs: 3, md: 999 },
-            bgcolor: 'rgba(24, 15, 22, 0.92)',
-            border: '1px solid rgba(255, 46, 147, 0.3)',
-            boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)',
+            p: { xs: 1.25, sm: 1.5 },
+            borderRadius: 4,
+            background:
+              'linear-gradient(90deg, rgba(28, 15, 25, 0.96) 0%, rgba(17, 10, 16, 0.98) 100%)',
+            border: '1px solid rgba(255, 46, 147, 0.34)',
+            boxShadow: '0 14px 36px rgba(0, 0, 0, 0.55)',
             display: 'flex',
-            flexDirection: { xs: 'column', lg: 'row' },
-            alignItems: { xs: 'stretch', lg: 'center' },
+            flexDirection: { xs: 'column', md: 'row' },
+            alignItems: { xs: 'stretch', md: 'center' },
             justifyContent: 'space-between',
             gap: 1.25,
           }}
         >
-          {/* Left: Live Store Pulse */}
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1.1,
-              minWidth: 0,
-            }}
-          >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
             <Box
               sx={{
-                width: 9,
-                height: 9,
-                borderRadius: '50%',
-                bgcolor: '#ff2e93',
-                boxShadow: '0 0 12px rgba(255, 46, 147, 0.95)',
-                animation: 'pulseGlow 1.8s infinite ease-in-out',
-                flexShrink: 0,
-              }}
-            />
-            <Typography
-              noWrap
-              sx={{
-                fontSize: 11.5,
-                fontWeight: 700,
-                letterSpacing: 0.4,
-                color: '#ffd4ea',
+                px: 1.25,
+                py: 0.45,
+                borderRadius: 999,
+                bgcolor: enteredStore
+                  ? 'rgba(255, 46, 147, 0.24)'
+                  : 'rgba(255, 255, 255, 0.06)',
+                border: '1px solid rgba(255, 46, 147, 0.5)',
+                color: '#ffd6eb',
+                fontSize: 10.5,
+                fontWeight: 800,
+                letterSpacing: 1,
+                textTransform: 'uppercase',
+                whiteSpace: 'nowrap',
               }}
             >
-              {LIVE_PULSE_MESSAGES[pulseIdx]}
+              {enteredStore ? 'Inside Boutique' : 'Boutique Walk-In'}
+            </Box>
+            <Typography sx={{ fontSize: 12, color: '#d5c1cb', fontWeight: 600 }}>
+              Cherthala &amp; Alappuzha Storefront
             </Typography>
           </Box>
 
-          {/* Right: Walk-In Zones */}
           <Box
             sx={{
               display: 'flex',
               alignItems: 'center',
-              gap: 0.85,
+              gap: 0.75,
               overflowX: 'auto',
-              pb: { xs: 0.25, lg: 0 },
             }}
           >
-            {BOUTIQUE_STOPS.map((stop) => {
-              const isCurrent = activeStop === stop.id;
+            {STORE_ZONES.map((z) => {
+              const active = currentZone === z.id;
               return (
                 <Box
-                  key={stop.step}
+                  key={z.id}
                   component="button"
                   type="button"
-                  onClick={() => handleJumpToZone(stop.id)}
+                  onClick={() => focusZone(z.id)}
                   sx={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 0.65,
-                    px: 1.25,
-                    py: 0.5,
+                    px: 1.35,
+                    py: 0.55,
                     borderRadius: 999,
                     cursor: 'pointer',
+                    border: active
+                      ? '1px solid rgba(255, 46, 147, 0.8)'
+                      : '1px solid rgba(255, 255, 255, 0.09)',
+                    bgcolor: active
+                      ? 'primary.main'
+                      : 'rgba(255, 255, 255, 0.03)',
+                    color: active ? '#ffffff' : '#d8c5cf',
                     fontSize: 11.5,
                     fontWeight: 700,
-                    color: isCurrent ? '#ffffff' : '#d8c5cf',
-                    bgcolor: isCurrent
-                      ? 'rgba(255, 46, 147, 0.26)'
-                      : 'rgba(255, 255, 255, 0.03)',
-                    border: isCurrent
-                      ? '1px solid rgba(255, 46, 147, 0.7)'
-                      : '1px solid rgba(255, 255, 255, 0.08)',
-                    boxShadow: isCurrent
-                      ? '0 0 16px rgba(255, 46, 147, 0.28)'
-                      : 'none',
                     whiteSpace: 'nowrap',
-                    transition: 'all 0.22s ease',
+                    transition: 'all 0.2s ease',
                     '&:hover': {
+                      borderColor: 'primary.main',
+                      bgcolor: active
+                        ? 'primary.main'
+                        : 'rgba(255, 46, 147, 0.16)',
                       color: '#ffffff',
-                      borderColor: 'rgba(255, 46, 147, 0.65)',
-                      bgcolor: 'rgba(255, 46, 147, 0.18)',
                     },
                   }}
                 >
-                  <Box component="span" sx={{ color: 'primary.main', fontWeight: 800 }}>
-                    {stop.step}
-                  </Box>
-                  <Box component="span">{stop.label}</Box>
+                  {z.code} · {z.title}
                 </Box>
               );
             })}
@@ -257,14 +214,14 @@ export default function BoutiqueLiveFloor({
         </Box>
       </Box>
 
-      {/* 01 • BOUTIQUE ENTRANCE / FOYER HERO SECTION */}
+      {/* ZONE 01: BOUTIQUE ENTRANCE / FOYER */}
       <Box
-        id="foyer"
+        id="zone-entrance"
         component="section"
         sx={{
           ...containerSx,
-          pt: { xs: 2, md: 3 },
-          pb: { xs: 3, md: 4.5 },
+          pt: { xs: 1.5, md: 2.5 },
+          pb: { xs: 3.5, md: 5 },
         }}
       >
         <Box
@@ -273,88 +230,49 @@ export default function BoutiqueLiveFloor({
             borderRadius: { xs: 4, md: 5 },
             overflow: 'hidden',
             background:
-              'radial-gradient(circle at 12% 18%, rgba(255, 46, 147, 0.24) 0%, transparent 45%), radial-gradient(circle at 88% 82%, rgba(255, 118, 186, 0.16) 0%, transparent 48%), linear-gradient(135deg, #170c15 0%, #0b060a 55%, #190d17 100%)',
-            border: '1px solid rgba(255, 46, 147, 0.36)',
+              'radial-gradient(circle at 15% 20%, rgba(255, 46, 147, 0.24) 0%, transparent 45%), radial-gradient(circle at 85% 80%, rgba(255, 118, 186, 0.14) 0%, transparent 50%), linear-gradient(135deg, #170c15 0%, #0b060a 58%, #190d17 100%)',
+            border:
+              currentZone === 'entrance'
+                ? '1px solid rgba(255, 46, 147, 0.55)'
+                : '1px solid rgba(255, 46, 147, 0.28)',
             boxShadow:
-              '0 32px 80px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
+              '0 32px 80px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
             display: 'grid',
             gridTemplateColumns: { xs: '1fr', lg: '1.12fr 0.88fr' },
             alignItems: 'center',
             gap: { xs: 3.5, lg: 4 },
-            p: { xs: 3, sm: 4.5, md: 6, lg: 6.5 },
+            p: { xs: 3, sm: 4.5, md: 6 },
+            transition: 'border-color 0.25s ease',
           }}
         >
-          <Box
-            aria-hidden="true"
-            sx={{
-              position: 'absolute',
-              top: -90,
-              right: '36%',
-              width: 260,
-              height: 260,
-              borderRadius: '50%',
-              background: 'rgba(255, 46, 147, 0.16)',
-              filter: 'blur(70px)',
-              animation: 'floatSlow 6s ease-in-out infinite',
-              pointerEvents: 'none',
-            }}
-          />
-
-          {/* LEFT EDITORIAL ENTRANCE */}
+          {/* Left Storefront Welcome */}
           <Box
             sx={{
-              position: 'relative',
-              zIndex: 2,
               display: 'flex',
               flexDirection: 'column',
               alignItems: { xs: 'center', lg: 'flex-start' },
               textAlign: { xs: 'center', lg: 'left' },
-              gap: 2.25,
+              gap: 2,
             }}
           >
-            <Box
+            <Typography
               sx={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 1,
-                px: 1.75,
-                py: 0.65,
-                borderRadius: 999,
-                bgcolor: 'rgba(255, 46, 147, 0.16)',
-                border: '1px solid rgba(255, 46, 147, 0.45)',
-                backdropFilter: 'blur(8px)',
+                fontSize: 11.5,
+                fontWeight: 800,
+                letterSpacing: 1.6,
+                textTransform: 'uppercase',
+                color: '#ff8ec7',
               }}
             >
-              <Box
-                sx={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: '50%',
-                  bgcolor: 'primary.main',
-                  boxShadow: '0 0 10px #ff2e93',
-                  animation: 'pulseGlow 1.8s infinite ease-in-out',
-                }}
-              />
-              <Typography
-                component="span"
-                sx={{
-                  fontSize: 11.5,
-                  fontWeight: 700,
-                  letterSpacing: 1.3,
-                  textTransform: 'uppercase',
-                  color: '#ffd4ea',
-                }}
-              >
-                Step Inside • Cherthala &amp; Alappuzha
-              </Typography>
-            </Box>
+              01 · Boutique Foyer • Cherthala &amp; Alappuzha
+            </Typography>
 
             <Typography
               component="h1"
               sx={{
-                fontSize: { xs: 32, sm: 44, md: 54 },
+                fontSize: { xs: 32, sm: 44, md: 52 },
                 fontWeight: 800,
-                lineHeight: 1.05,
+                lineHeight: 1.06,
                 letterSpacing: 0.5,
                 textTransform: 'uppercase',
               }}
@@ -379,13 +297,13 @@ export default function BoutiqueLiveFloor({
 
             <Typography
               sx={{
-                fontSize: { xs: 14.5, sm: 16.5 },
+                fontSize: { xs: 14.5, sm: 16 },
                 lineHeight: 1.65,
-                maxWidth: 500,
-                color: '#dfcdd6',
+                maxWidth: 510,
+                color: '#dfd0d8',
               }}
             >
-              Walk into Fluffy Bloom — crafted for effortless comfort, confidence, and everyday luxury. Explore breathable essentials, sculpted shapewear, and soft loungewear curated for you.
+              Step inside Fluffy Bloom like walking into our showroom—explore curated innerwear aisles, check featured pieces, and message our team directly on WhatsApp.
             </Typography>
 
             <Box
@@ -397,84 +315,40 @@ export default function BoutiqueLiveFloor({
                 gap: 1.5,
               }}
             >
-              <PillButton href="/products" radius={2}>
-                Explore Collection
-              </PillButton>
-
               <Box
-                component="a"
-                href={`https://wa.me/${cleanWa}?text=${generalWaText}`}
-                target="_blank"
-                rel="noopener noreferrer"
+                component="button"
+                type="button"
+                onClick={() => focusZone('aisles')}
                 sx={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
                   px: 2.75,
                   py: 1.2,
                   borderRadius: 2,
-                  border: '1px solid rgba(255, 255, 255, 0.22)',
-                  bgcolor: 'rgba(255, 255, 255, 0.05)',
+                  border: 0,
+                  cursor: 'pointer',
+                  bgcolor: 'primary.main',
                   color: '#ffffff',
                   fontSize: 14,
                   fontWeight: 700,
-                  textDecoration: 'none',
-                  transition: 'all 0.25s ease',
+                  boxShadow: '0 10px 26px rgba(255, 46, 147, 0.35)',
+                  transition: 'all 0.22s ease',
                   '&:hover': {
-                    borderColor: 'primary.main',
-                    bgcolor: 'rgba(255, 46, 147, 0.16)',
+                    filter: 'brightness(1.08)',
                     transform: 'translateY(-2px)',
                   },
                 }}
               >
-                Enquire on WhatsApp
+                Step Inside Aisles ↓
               </Box>
-            </Box>
 
-            <Box
-              sx={{
-                mt: 1.25,
-                pt: 2,
-                width: '100%',
-                borderTop: '1px solid rgba(255, 255, 255, 0.1)',
-                display: 'grid',
-                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                gap: 1.5,
-                maxWidth: 480,
-              }}
-            >
-              <Box>
-                <Typography sx={{ fontSize: { xs: 16, sm: 18 }, fontWeight: 800, color: '#ffffff' }}>
-                  6+
-                </Typography>
-                <Typography sx={{ fontSize: 11.5, color: '#b8a2ae' }}>
-                  Curated Aisles
-                </Typography>
-              </Box>
-              <Box>
-                <Typography sx={{ fontSize: { xs: 16, sm: 18 }, fontWeight: 800, color: 'primary.main' }}>
-                  2 Stores
-                </Typography>
-                <Typography sx={{ fontSize: 11.5, color: '#b8a2ae' }}>
-                  Cherthala &amp; Alappuzha
-                </Typography>
-              </Box>
-              <Box>
-                <Typography sx={{ fontSize: { xs: 16, sm: 18 }, fontWeight: 800, color: '#ffffff' }}>
-                  100%
-                </Typography>
-                <Typography sx={{ fontSize: 11.5, color: '#b8a2ae' }}>
-                  Comfort &amp; Fit Focus
-                </Typography>
-              </Box>
+              <PillButton href="/products" radius={2}>
+                Full Catalog
+              </PillButton>
             </Box>
           </Box>
 
-          {/* RIGHT LUXURY SHOWCASE WINDOW */}
+          {/* Right Boutique Showcase Window */}
           <Box
             sx={{
-              position: 'relative',
-              zIndex: 2,
               width: '100%',
               maxWidth: { xs: 460, lg: '100%' },
               mx: 'auto',
@@ -486,7 +360,7 @@ export default function BoutiqueLiveFloor({
                 borderRadius: 4,
                 p: 1,
                 background:
-                  'linear-gradient(145deg, rgba(255, 92, 176, 0.5) 0%, rgba(255, 46, 147, 0.12) 50%, rgba(255, 255, 255, 0.14) 100%)',
+                  'linear-gradient(145deg, rgba(255, 92, 176, 0.45) 0%, rgba(255, 46, 147, 0.12) 55%, rgba(255, 255, 255, 0.12) 100%)',
                 boxShadow: '0 24px 60px rgba(0, 0, 0, 0.75)',
               }}
             >
@@ -495,35 +369,31 @@ export default function BoutiqueLiveFloor({
                   position: 'relative',
                   borderRadius: 3.25,
                   overflow: 'hidden',
-                  height: { xs: 320, sm: 380, md: 420 },
+                  height: { xs: 310, sm: 370, md: 410 },
                   bgcolor: '#1b1118',
                 }}
               >
                 <Box
                   component="img"
                   src={heroBg}
-                  alt="Fluffy Bloom Innerwear & Lingerie"
+                  alt="Fluffy Bloom Boutique Showcase"
                   sx={{
                     width: '100%',
                     height: '100%',
                     objectFit: 'cover',
                     objectPosition: 'center 18%',
                     display: 'block',
-                    transition: 'transform 0.55s ease',
-                    '&:hover': { transform: 'scale(1.03)' },
                   }}
                 />
-
                 <Box
                   aria-hidden="true"
                   sx={{
                     position: 'absolute',
                     inset: 0,
                     background:
-                      'linear-gradient(180deg, rgba(14, 9, 13, 0.04) 45%, rgba(12, 7, 11, 0.85) 100%)',
+                      'linear-gradient(180deg, rgba(14, 9, 13, 0.05) 45%, rgba(12, 7, 11, 0.86) 100%)',
                   }}
                 />
-
                 <Box
                   sx={{
                     position: 'absolute',
@@ -532,8 +402,8 @@ export default function BoutiqueLiveFloor({
                     bottom: 14,
                     p: 1.75,
                     borderRadius: 2.75,
-                    bgcolor: 'rgba(18, 10, 16, 0.8)',
-                    backdropFilter: 'blur(14px)',
+                    bgcolor: 'rgba(18, 10, 16, 0.78)',
+                    backdropFilter: 'blur(12px)',
                     border: '1px solid rgba(255, 255, 255, 0.14)',
                     display: 'flex',
                     alignItems: 'center',
@@ -551,7 +421,7 @@ export default function BoutiqueLiveFloor({
                         color: 'primary.main',
                       }}
                     >
-                      Boutique Window • Live Drop
+                      Showroom Window
                     </Typography>
                     <Typography
                       sx={{
@@ -564,7 +434,6 @@ export default function BoutiqueLiveFloor({
                       Soft Silk, Cotton &amp; Bridal Essentials
                     </Typography>
                   </Box>
-
                   <Box
                     component={Link}
                     href="/products"
@@ -578,11 +447,9 @@ export default function BoutiqueLiveFloor({
                       fontWeight: 700,
                       textDecoration: 'none',
                       whiteSpace: 'nowrap',
-                      flexShrink: 0,
-                      '&:hover': { filter: 'brightness(1.08)' },
                     }}
                   >
-                    Shop Now →
+                    Browse All →
                   </Box>
                 </Box>
               </Box>
@@ -591,291 +458,299 @@ export default function BoutiqueLiveFloor({
         </Box>
       </Box>
 
-      {/* BOUTIQUE PROMISE STRIP */}
-      <Box component="section" sx={{ ...containerSx, py: { xs: 1.5, md: 2 } }}>
+      {/* ZONE 02: INTERACTIVE CATEGORY AISLES (WALK THROUGH RACKS) */}
+      {visibleCategories.length > 0 && (
         <Box
-          sx={{
-            display: 'grid',
-            gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' },
-            gap: 2,
-          }}
+          id="zone-aisles"
+          component="section"
+          sx={{ ...containerSx, py: { xs: 3, md: 4.5 } }}
         >
-          {BRAND_HIGHLIGHTS.map((item) => (
+          <Box
+            sx={{
+              p: { xs: 2.25, sm: 3, md: 3.5 },
+              borderRadius: 4,
+              background:
+                'linear-gradient(180deg, rgba(22, 13, 20, 0.96) 0%, rgba(13, 8, 12, 0.99) 100%)',
+              border:
+                currentZone === 'aisles'
+                  ? '1px solid rgba(255, 46, 147, 0.55)'
+                  : '1px solid rgba(255, 46, 147, 0.24)',
+              display: 'grid',
+              gap: 2.5,
+            }}
+          >
             <Box
-              key={item.badge}
               sx={{
-                p: 2.5,
-                borderRadius: 3.5,
-                background:
-                  'linear-gradient(180deg, rgba(24, 16, 22, 0.94) 0%, rgba(15, 10, 14, 0.98) 100%)',
-                border: '1px solid rgba(255, 46, 147, 0.18)',
                 display: 'flex',
-                alignItems: 'flex-start',
-                gap: 1.75,
-                transition: 'border-color 0.25s ease, transform 0.25s ease',
-                '&:hover': {
-                  borderColor: 'rgba(255, 46, 147, 0.48)',
-                  transform: 'translateY(-3px)',
-                },
+                flexDirection: { xs: 'column', sm: 'row' },
+                justifyContent: 'space-between',
+                alignItems: { xs: 'flex-start', sm: 'flex-end' },
+                gap: 1.5,
               }}
             >
-              <Box
-                sx={{
-                  px: 1.15,
-                  py: 0.5,
-                  borderRadius: 1.5,
-                  bgcolor: 'rgba(255, 46, 147, 0.15)',
-                  border: '1px solid rgba(255, 46, 147, 0.38)',
-                  color: 'primary.main',
-                  fontSize: 12,
-                  fontWeight: 800,
-                  letterSpacing: 0.8,
-                  flexShrink: 0,
-                  mt: 0.2,
-                }}
-              >
-                {item.badge}
-              </Box>
               <Box>
                 <Typography
-                  sx={{ fontSize: 15, fontWeight: 700, color: '#ffffff', mb: 0.4 }}
-                >
-                  {item.title}
-                </Typography>
-                <Typography sx={{ fontSize: 12.5, color: '#bfaab5', lineHeight: 1.5 }}>
-                  {item.desc}
-                </Typography>
-              </Box>
-            </Box>
-          ))}
-        </Box>
-      </Box>
-
-      {/* 02 • WALK THROUGH CATEGORY AISLES */}
-      {cats.length > 0 && (
-        <Box
-          id="aisles"
-          component="section"
-          sx={{ ...containerSx, py: { xs: 3.5, md: 5 } }}
-        >
-          <Box
-            sx={{
-              display: 'flex',
-              flexDirection: { xs: 'column', sm: 'row' },
-              justifyContent: 'space-between',
-              alignItems: { xs: 'flex-start', sm: 'flex-end' },
-              gap: 1,
-              mb: 3,
-            }}
-          >
-            <Box>
-              <Typography
-                sx={{
-                  fontSize: 11.5,
-                  fontWeight: 700,
-                  letterSpacing: 1.5,
-                  textTransform: 'uppercase',
-                  color: 'primary.main',
-                  mb: 0.5,
-                }}
-              >
-                02 • Store Aisles
-              </Typography>
-              <Typography
-                component="h2"
-                sx={{
-                  fontSize: { xs: 24, md: 30 },
-                  fontWeight: 800,
-                  color: '#ffffff',
-                  lineHeight: 1.15,
-                }}
-              >
-                Shop by Category
-              </Typography>
-            </Box>
-
-            <Typography sx={{ fontSize: 13.5, color: '#b8a4ae' }}>
-              Step into any section or enquire directly for size &amp; color options
-            </Typography>
-          </Box>
-
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: {
-                xs: '1fr',
-                sm: 'repeat(2, 1fr)',
-                md: 'repeat(3, 1fr)',
-                lg: 'repeat(6, 1fr)',
-              },
-              gap: 2,
-            }}
-          >
-            {cats.slice(0, 6).map((cat: any, idx: number) => {
-              const catId = cat?._id || cat?.id || idx;
-              const aisleNo = String(idx + 1).padStart(2, '0');
-              const isSelectedAisle = activeAisleKey === catId;
-              const waText = encodeURIComponent(
-                `Hello Fluffy Bloom! I would like to enquire about ${cat.name}.`
-              );
-
-              return (
-                <Box
-                  key={String(catId)}
-                  onMouseEnter={() => setActiveAisleKey(catId)}
-                  onMouseLeave={() => setActiveAisleKey(null)}
-                  onClick={() => setActiveAisleKey(catId)}
                   sx={{
-                    p: 2.25,
-                    borderRadius: 3.5,
-                    background: isSelectedAisle
-                      ? 'linear-gradient(180deg, rgba(44, 22, 39, 0.98) 0%, rgba(20, 12, 19, 1) 100%)'
-                      : 'linear-gradient(180deg, rgba(28, 19, 26, 0.96) 0%, rgba(16, 11, 16, 0.99) 100%)',
-                    border: isSelectedAisle
-                      ? '1px solid rgba(255, 46, 147, 0.75)'
-                      : '1px solid rgba(255, 255, 255, 0.08)',
-                    boxShadow: isSelectedAisle
-                      ? '0 18px 40px rgba(255, 46, 147, 0.22)'
-                      : 'none',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    gap: 1.75,
-                    transition: 'all 0.25s ease',
-                    '&:hover': {
-                      borderColor: 'rgba(255, 46, 147, 0.65)',
-                      transform: 'translateY(-4px)',
-                      boxShadow: '0 16px 36px rgba(255, 46, 147, 0.18)',
-                    },
+                    fontSize: 11.5,
+                    fontWeight: 800,
+                    letterSpacing: 1.4,
+                    textTransform: 'uppercase',
+                    color: 'primary.main',
+                    mb: 0.4,
                   }}
                 >
+                  02 · Store Aisles &amp; Racks
+                </Typography>
+                <Typography
+                  component="h2"
+                  sx={{
+                    fontSize: { xs: 24, md: 30 },
+                    fontWeight: 800,
+                    color: '#ffffff',
+                    lineHeight: 1.15,
+                  }}
+                >
+                  Shop by Category
+                </Typography>
+              </Box>
+
+              <Typography sx={{ fontSize: 13, color: '#bfb0b8' }}>
+                Select an aisle to highlight or open its collection
+              </Typography>
+            </Box>
+
+            {/* Aisle Cards Row */}
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: {
+                  xs: '1fr',
+                  sm: 'repeat(2, 1fr)',
+                  md: 'repeat(3, 1fr)',
+                  lg: 'repeat(6, 1fr)',
+                },
+                gap: 1.75,
+              }}
+            >
+              {visibleCategories.map((cat: any, idx: number) => {
+                const catId = cat?._id || cat?.id || idx;
+                const isPicked = idx === selectedAisleIdx;
+                const waText = encodeURIComponent(
+                  `Hello Fluffy Bloom! I would like to enquire about ${cat.name}.`
+                );
+
+                return (
                   <Box
-                    component={Link}
-                    href={`/products?cat=${cat?._id || cat?.id || ''}`}
+                    key={String(catId)}
+                    onClick={() => setSelectedAisleIdx(idx)}
                     sx={{
-                      textDecoration: 'none',
+                      p: 2,
+                      borderRadius: 3,
+                      cursor: 'pointer',
+                      background: isPicked
+                        ? 'linear-gradient(180deg, rgba(48, 22, 41, 0.98) 0%, rgba(22, 12, 20, 1) 100%)'
+                        : 'linear-gradient(180deg, rgba(28, 19, 26, 0.92) 0%, rgba(16, 11, 16, 0.98) 100%)',
+                      border: isPicked
+                        ? '1px solid rgba(255, 46, 147, 0.75)'
+                        : '1px solid rgba(255, 255, 255, 0.08)',
+                      boxShadow: isPicked
+                        ? '0 14px 32px rgba(255, 46, 147, 0.2)'
+                        : 'none',
                       display: 'flex',
                       flexDirection: 'column',
-                      alignItems: 'flex-start',
-                      gap: 1.25,
+                      justifyContent: 'space-between',
+                      gap: 1.5,
+                      transition: 'all 0.22s ease',
+                      '&:hover': {
+                        borderColor: 'rgba(255, 46, 147, 0.6)',
+                        transform: 'translateY(-3px)',
+                      },
                     }}
                   >
                     <Box
+                      component={Link}
+                      href={`/products?cat=${cat?._id || cat?.id || ''}`}
+                      onClick={(e: React.MouseEvent) => e.stopPropagation()}
                       sx={{
-                        width: '100%',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
+                        textDecoration: 'none',
+                        display: 'grid',
+                        gap: 1.1,
                       }}
                     >
                       <Box
                         sx={{
-                          width: 48,
-                          height: 48,
-                          borderRadius: 2.5,
-                          background:
-                            'linear-gradient(135deg, rgba(255, 92, 176, 0.26) 0%, rgba(232, 37, 132, 0.12) 100%)',
-                          border: '1px solid rgba(255, 46, 147, 0.45)',
-                          color: 'primary.main',
-                          fontWeight: 800,
-                          fontSize: 15,
-                          letterSpacing: 0.6,
                           display: 'flex',
                           alignItems: 'center',
-                          justifyContent: 'center',
+                          justifyContent: 'space-between',
                         }}
                       >
-                        {getCategoryMonogram(cat.name)}
+                        <Box
+                          sx={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 2.25,
+                            bgcolor: 'rgba(255, 46, 147, 0.16)',
+                            border: '1px solid rgba(255, 46, 147, 0.45)',
+                            color: 'primary.main',
+                            fontWeight: 800,
+                            fontSize: 14,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          {getCategoryMonogram(cat.name)}
+                        </Box>
+
+                        <Typography
+                          component="span"
+                          sx={{
+                            fontSize: 10.5,
+                            fontWeight: 800,
+                            color: isPicked ? '#ff8ec7' : '#cbb8c2',
+                          }}
+                        >
+                          {isPicked ? 'ACTIVE AISLE' : `AISLE 0${idx + 1}`}
+                        </Typography>
                       </Box>
 
-                      <Typography
-                        component="span"
-                        sx={{
-                          fontSize: 10.5,
-                          fontWeight: 800,
-                          letterSpacing: 0.8,
-                          textTransform: 'uppercase',
-                          color: isSelectedAisle ? '#ff8ec7' : '#d9b8c9',
-                        }}
-                      >
-                        {isSelectedAisle ? 'In Aisle →' : `Aisle ${aisleNo} →`}
-                      </Typography>
+                      <Box>
+                        <Typography
+                          noWrap
+                          sx={{
+                            fontSize: 14.5,
+                            fontWeight: 700,
+                            color: '#ffffff',
+                          }}
+                        >
+                          {cat.name}
+                        </Typography>
+                        <Typography
+                          sx={{
+                            fontSize: 11.5,
+                            color: '#b8a4ae',
+                            mt: 0.35,
+                            lineHeight: 1.35,
+                          }}
+                        >
+                          {getCategorySubtitle(cat)}
+                        </Typography>
+                      </Box>
                     </Box>
 
-                    <Box sx={{ width: '100%' }}>
-                      <Typography
-                        noWrap
-                        sx={{
-                          fontSize: 15,
-                          fontWeight: 700,
+                    <Box
+                      component="a"
+                      href={`https://wa.me/${cleanWa}?text=${waText}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e: React.MouseEvent) => e.stopPropagation()}
+                      sx={{
+                        display: 'block',
+                        width: '100%',
+                        textAlign: 'center',
+                        px: 1.25,
+                        py: 0.7,
+                        borderRadius: 999,
+                        bgcolor: 'rgba(255, 46, 147, 0.14)',
+                        border: '1px solid rgba(255, 46, 147, 0.4)',
+                        color: '#ffd6eb',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        textDecoration: 'none',
+                        '&:hover': {
+                          bgcolor: 'primary.main',
                           color: '#ffffff',
-                          lineHeight: 1.25,
-                        }}
-                      >
-                        {cat.name}
-                      </Typography>
-
-                      <Typography
-                        sx={{
-                          fontSize: 11.5,
-                          color: '#b8a4ae',
-                          lineHeight: 1.4,
-                          mt: 0.4,
-                        }}
-                      >
-                        {getCategorySubtitle(cat)}
-                      </Typography>
+                        },
+                      }}
+                    >
+                      Enquire on WhatsApp
                     </Box>
+                  </Box>
+                );
+              })}
+            </Box>
+
+            {/* Active Aisle Shelf Bar */}
+            {activeCategory && (
+              <Box
+                sx={{
+                  p: { xs: 1.5, sm: 2 },
+                  borderRadius: 3,
+                  bgcolor: 'rgba(255, 46, 147, 0.07)',
+                  border: '1px solid rgba(255, 46, 147, 0.28)',
+                  display: 'flex',
+                  flexDirection: { xs: 'column', sm: 'row' },
+                  alignItems: { xs: 'flex-start', sm: 'center' },
+                  justifyContent: 'space-between',
+                  gap: 1.5,
+                }}
+              >
+                <Box>
+                  <Typography sx={{ fontSize: 11, fontWeight: 700, color: '#ff9ed0' }}>
+                    CURRENTLY VIEWING AISLE 0{selectedAisleIdx + 1}
+                  </Typography>
+                  <Typography sx={{ fontSize: 15, fontWeight: 800, color: '#ffffff' }}>
+                    {activeCategory.name} — {getCategorySubtitle(activeCategory)}
+                  </Typography>
+                </Box>
+
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                  <Box
+                    component={Link}
+                    href={`/products?cat=${activeCatId}`}
+                    sx={{
+                      px: 1.75,
+                      py: 0.75,
+                      borderRadius: 2,
+                      bgcolor: 'primary.main',
+                      color: '#ffffff',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      textDecoration: 'none',
+                    }}
+                  >
+                    Open {activeCategory.name} →
                   </Box>
 
                   <Box
                     component="a"
-                    href={`https://wa.me/${cleanWa}?text=${waText}`}
+                    href={`https://wa.me/${cleanWa}?text=${activeCatWaText}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     sx={{
-                      display: 'block',
-                      width: '100%',
-                      textAlign: 'center',
-                      px: 1.5,
+                      px: 1.75,
                       py: 0.75,
-                      borderRadius: 999,
-                      bgcolor: 'rgba(255, 46, 147, 0.14)',
-                      border: '1px solid rgba(255, 46, 147, 0.4)',
-                      color: '#ffd6eb',
-                      fontSize: 11,
+                      borderRadius: 2,
+                      bgcolor: 'rgba(255, 255, 255, 0.06)',
+                      border: '1px solid rgba(255, 255, 255, 0.18)',
+                      color: '#ffffff',
+                      fontSize: 12,
                       fontWeight: 700,
                       textDecoration: 'none',
-                      transition: 'all 0.2s ease',
-                      '&:hover': {
-                        bgcolor: 'primary.main',
-                        borderColor: 'primary.main',
-                        color: '#ffffff',
-                      },
                     }}
                   >
-                    Enquire on WhatsApp
+                    Ask Stylist on WhatsApp
                   </Box>
                 </Box>
-              );
-            })}
+              </Box>
+            )}
           </Box>
         </Box>
       )}
 
-      {/* 03 • FEATURED RACK */}
+      {/* ZONE 03: FEATURED SHOWCASE RACK */}
       {featuredFour.length > 0 && (
         <Box
-          id="featured-rack"
+          id="zone-featured"
           component="section"
-          sx={{ ...containerSx, py: { xs: 3.5, md: 5 } }}
+          sx={{ ...containerSx, py: { xs: 3, md: 4.5 } }}
         >
           <Box
             sx={{
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'flex-end',
-              mb: 3,
+              mb: 2.5,
               gap: 2,
             }}
           >
@@ -883,14 +758,14 @@ export default function BoutiqueLiveFloor({
               <Typography
                 sx={{
                   fontSize: 11.5,
-                  fontWeight: 700,
-                  letterSpacing: 1.5,
+                  fontWeight: 800,
+                  letterSpacing: 1.4,
                   textTransform: 'uppercase',
                   color: 'primary.main',
-                  mb: 0.5,
+                  mb: 0.4,
                 }}
               >
-                03 • Highlight Rack
+                03 · Featured Rack
               </Typography>
               <Typography
                 component="h2"
@@ -914,7 +789,6 @@ export default function BoutiqueLiveFloor({
                 fontWeight: 700,
                 textDecoration: 'none',
                 whiteSpace: 'nowrap',
-                '&:hover': { textDecoration: 'underline' },
               }}
             >
               View All Products →
@@ -926,7 +800,10 @@ export default function BoutiqueLiveFloor({
               p: { xs: 1.5, sm: 2.25 },
               borderRadius: 4,
               bgcolor: 'rgba(255, 255, 255, 0.015)',
-              border: '1px solid rgba(255, 46, 147, 0.18)',
+              border:
+                currentZone === 'featured'
+                  ? '1px solid rgba(255, 46, 147, 0.55)'
+                  : '1px solid rgba(255, 46, 147, 0.18)',
               display: 'grid',
               gridTemplateColumns: {
                 xs: '1fr',
@@ -950,11 +827,11 @@ export default function BoutiqueLiveFloor({
         </Box>
       )}
 
-      {/* 04 • BOUTIQUE STYLIST COUNTER & STORE WALK-IN */}
+      {/* ZONE 04: STYLIST COUNTER & STORE WALK-IN */}
       <Box
-        id="stylist-counter"
+        id="zone-counter"
         component="section"
-        sx={{ ...containerSx, pt: { xs: 3, md: 4.5 } }}
+        sx={{ ...containerSx, pt: { xs: 2.5, md: 4 } }}
       >
         <Box
           sx={{
@@ -962,7 +839,10 @@ export default function BoutiqueLiveFloor({
             borderRadius: 4,
             background:
               'linear-gradient(135deg, rgba(255, 46, 147, 0.18) 0%, rgba(20, 12, 19, 0.96) 55%, rgba(14, 9, 13, 1) 100%)',
-            border: '1px solid rgba(255, 46, 147, 0.36)',
+            border:
+              currentZone === 'counter'
+                ? '1px solid rgba(255, 46, 147, 0.65)'
+                : '1px solid rgba(255, 46, 147, 0.34)',
             boxShadow: '0 24px 60px rgba(0, 0, 0, 0.7)',
             display: 'flex',
             flexDirection: { xs: 'column', md: 'row' },
@@ -975,14 +855,14 @@ export default function BoutiqueLiveFloor({
             <Typography
               sx={{
                 fontSize: 11.5,
-                fontWeight: 700,
+                fontWeight: 800,
                 letterSpacing: 1.4,
                 textTransform: 'uppercase',
                 color: 'primary.main',
                 mb: 0.75,
               }}
             >
-              04 • Stylist Counter • Cherthala &amp; Alappuzha
+              04 · Stylist Counter • Cherthala &amp; Alappuzha
             </Typography>
             <Typography
               component="h2"
