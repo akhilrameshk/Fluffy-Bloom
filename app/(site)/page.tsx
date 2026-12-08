@@ -5,6 +5,8 @@ import ProductCard from '@/components/ProductCard';
 import { getCategories, getProducts, getSettings } from '@/lib/data';
 import { pageMeta } from '@/lib/seo';
 
+export const dynamic = 'force-dynamic';
+
 const HERO_FALLBACK = '/hero-banner.png';
 
 const containerSx = {
@@ -41,6 +43,14 @@ const BRAND_HIGHLIGHTS = [
   },
 ];
 
+function extractList(res: any): any[] {
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res?.products)) return res.products;
+  if (Array.isArray(res?.items)) return res.items;
+  if (Array.isArray(res?.data)) return res.data;
+  return [];
+}
+
 function getCategorySubtitle(cat: any) {
   if (cat?.tagline) return cat.tagline;
   if (cat?.description) return cat.description;
@@ -56,67 +66,36 @@ function getCategoryMonogram(name = '') {
 }
 
 export async function generateMetadata() {
-  const s = await getSettings();
+  const s = await getSettings().catch(() => ({} as any));
   return pageMeta({
-    title: s.metaTitle,
-    description: s.metaDescription,
-    keywords: s.keywords,
+    title: s?.metaTitle || 'Fluffy Bloom',
+    description: s?.metaDescription || '',
+    keywords: s?.keywords,
     path: '/',
     absoluteTitle: true,
   });
 }
 
 export default async function Home() {
-  const [s, cats] = await Promise.all([getSettings(), getCategories()]);
+  const [s, rawCats, rawProds] = await Promise.all([
+    getSettings().catch(() => ({} as any)),
+    getCategories().catch(() => []),
+    getProducts({}, 0).catch(() => []),
+  ]);
 
-  const perCatLists = await Promise.all(
-    (cats || []).map(async (c: any) => {
-      try {
-        const res = await getProducts({ category: c._id });
-        const list = Array.isArray(res) ? res : [];
-        const catLabel = c?.name || c?.title || '';
+  const cats = extractList(rawCats);
+  const allProducts = extractList(rawProds);
 
-        return list.map((item: any) => ({
-          ...item,
-          category:
-            item?.category && typeof item.category === 'object' && item.category.name
-              ? item.category
-              : catLabel
-              ? { _id: c._id, name: catLabel }
-              : item?.category,
-          categoryName:
-            (typeof item?.category === 'object' && item?.category?.name) ||
-            (typeof item?.category === 'string' && item.category.trim() !== String(c._id)
-              ? item.category
-              : '') ||
-            catLabel,
-        }));
-      } catch {
-        return [];
-      }
-    })
-  );
+  const seenIds = new Set<string>();
+  const uniqueProducts = allProducts.filter((item: any) => {
+    const id = String(item?._id || item?.id || '').trim();
+    const title = String(item?.name || item?.title || '').trim();
+    if (!id || !title || seenIds.has(id)) return false;
+    seenIds.add(id);
+    return true;
+  });
 
-  const featuredFour = perCatLists
-    .flat()
-    .filter(
-      (item: any) =>
-        item &&
-        item._id &&
-        typeof item.name === 'string' &&
-        item.name.trim().length > 0
-    )
-    .slice(0, 4);
-
-  console.log(
-    'featuredFour categories:',
-    featuredFour.map((item: any) => ({
-      id: item?._id,
-      name: item?.name,
-      category: item?.category,
-      categoryName: item?.categoryName,
-    }))
-  );
+  const featuredFour = uniqueProducts.slice(0, 4);
 
   const heroBg = HERO_FALLBACK;
   const cleanWa = String(s?.whatsapp || '9746636555').replace(/\D/g, '');
@@ -152,7 +131,6 @@ export default async function Home() {
             p: { xs: 3, sm: 4.5, md: 6, lg: 6.5 },
           }}
         >
-          {/* Decorative Ambient Orb */}
           <Box
             aria-hidden="true"
             sx={{
@@ -180,7 +158,6 @@ export default async function Home() {
               gap: 2.25,
             }}
           >
-            {/* Location Pill Badge */}
             <Box
               sx={{
                 display: 'inline-flex',
@@ -217,7 +194,6 @@ export default async function Home() {
               </Typography>
             </Box>
 
-            {/* Main Headline */}
             <Typography
               component="h1"
               sx={{
@@ -246,7 +222,6 @@ export default async function Home() {
               </Box>
             </Typography>
 
-            {/* Subtitle */}
             <Typography
               sx={{
                 fontSize: { xs: 14.5, sm: 16.5 },
@@ -258,7 +233,6 @@ export default async function Home() {
               Crafted for effortless comfort, confidence, and everyday luxury. Explore breathable essentials, sculpted shapewear, and soft loungewear curated for you.
             </Typography>
 
-            {/* Primary & Secondary Action Buttons */}
             <Box
               sx={{
                 mt: 0.5,
@@ -302,7 +276,6 @@ export default async function Home() {
               </Box>
             </Box>
 
-            {/* Bottom Boutique Metrics / Trust Strip */}
             <Box
               sx={{
                 mt: 1.25,
@@ -352,7 +325,6 @@ export default async function Home() {
               mx: 'auto',
             }}
           >
-            {/* Outer Glow Frame */}
             <Box
               sx={{
                 position: 'relative',
@@ -385,7 +357,6 @@ export default async function Home() {
                   }}
                 />
 
-                {/* Subtle Bottom Vignette */}
                 <Box
                   aria-hidden="true"
                   sx={{
@@ -396,7 +367,6 @@ export default async function Home() {
                   }}
                 />
 
-                {/* Frosted Glass Floating Boutique Card */}
                 <Box
                   sx={{
                     position: 'absolute',
@@ -580,14 +550,15 @@ export default async function Home() {
               gap: 2,
             }}
           >
-            {cats.slice(0, 6).map((cat: any) => {
+            {cats.slice(0, 6).map((cat: any, idx: number) => {
+              const catId = cat?._id || cat?.id || idx;
               const waText = encodeURIComponent(
                 `Hello Fluffy Bloom! I would like to enquire about ${cat.name}.`
               );
 
               return (
                 <Box
-                  key={cat._id}
+                  key={String(catId)}
                   sx={{
                     p: 2.25,
                     borderRadius: 3.5,
@@ -608,7 +579,7 @@ export default async function Home() {
                 >
                   <Box
                     component={Link}
-                    href={`/products?cat=${cat._id}`}
+                    href={`/products?cat=${cat?._id || cat?.id || ''}`}
                     sx={{
                       textDecoration: 'none',
                       display: 'flex',
@@ -785,10 +756,12 @@ export default async function Home() {
           >
             {featuredFour.map((item: any) => (
               <ProductCard
-                key={String(item._id)}
+                key={String(item._id || item.id)}
                 p={item}
                 wa={s?.whatsapp}
                 showDescription
+                availableProducts={uniqueProducts}
+                availableCategories={cats}
               />
             ))}
           </Box>

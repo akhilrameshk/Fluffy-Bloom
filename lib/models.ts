@@ -11,6 +11,7 @@ export const Product = def('Product', {
   category: { type: Schema.Types.ObjectId, ref: 'Category' },
   image: String,
   description: String,
+  images: { type: [String], default: [] },
 });
 export const Setting = def('Setting', {
   whatsapp: String, email: String, hours: String,

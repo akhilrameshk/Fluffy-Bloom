@@ -8,7 +8,7 @@ import InquiryModal from './InquiryModal';
 import { inr, productPath } from '@/lib/utils';
 import type { IProduct } from '@/types';
 
-function resolveCategoryName(p: any): string {
+function resolveCategoryName(p: any, availableCategories: any[] = []): string {
   if (!p) return '';
   if (typeof p.categoryName === 'string' && p.categoryName.trim()) {
     return p.categoryName.trim();
@@ -19,12 +19,17 @@ function resolveCategoryName(p: any): string {
   if (typeof p.category === 'object' && p.category) {
     return String(p.category.name || p.category.title || '').trim();
   }
-  if (
-    typeof p.category === 'string' &&
-    p.category.trim() &&
-    !/^[a-f\d]{24}$/i.test(p.category.trim())
-  ) {
-    return p.category.trim();
+  if (typeof p.category === 'string' && p.category.trim()) {
+    const rawCat = p.category.trim();
+    const matched = availableCategories.find(
+      (c: any) => String(c?._id ?? c?.id ?? '').trim() === rawCat
+    );
+    if (matched) {
+      return String(matched.name || matched.title || '').trim();
+    }
+    if (!/^[a-f\d]{24}$/i.test(rawCat)) {
+      return rawCat;
+    }
   }
   return '';
 }
@@ -33,10 +38,14 @@ export default function ProductCard({
   p,
   wa,
   showDescription = false,
+  availableProducts = [],
+  availableCategories = [],
 }: {
   p?: IProduct | null;
   wa?: string;
   showDescription?: boolean;
+  availableProducts?: any[];
+  availableCategories?: any[];
 }) {
   const [openModal, setOpenModal] = useState(false);
 
@@ -45,7 +54,11 @@ export default function ProductCard({
   const href = productPath(p);
   const desc =
     typeof (p as any)?.description === 'string' ? (p as any).description.trim() : '';
-  const categoryName = resolveCategoryName(p);
+  const categoryName = resolveCategoryName(p, availableCategories);
+  const categoryRef =
+    typeof (p as any)?.category === 'object' && (p as any)?.category
+      ? (p as any).category
+      : categoryName || (p as any)?.category || '';
 
   return (
     <>
@@ -167,10 +180,12 @@ export default function ProductCard({
         open={openModal}
         onClose={() => setOpenModal(false)}
         whatsappNumber={wa || '9072177570'}
+        availableProducts={availableProducts}
+        availableCategories={availableCategories}
         product={{
           id: (p as any)?._id || (p as any)?.id,
           name: p.name || 'Boutique Item',
-          category: categoryName,
+          category: categoryRef,
           categoryName,
           image: p.image,
           price: p.price,
