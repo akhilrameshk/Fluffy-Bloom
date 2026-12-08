@@ -81,10 +81,11 @@ export default function ProductCard({
   const [isHovered, setIsHovered] = useState(false);
 
   const images = useMemo(() => extractProductImages(p), [p]);
+  const productKey = (p as any)?._id || (p as any)?.id || '';
 
   useEffect(() => {
     setActiveImgIdx(0);
-  }, [p?._id, p?.id, images.length]);
+  }, [productKey, images.length]);
 
   useEffect(() => {
     if (!isHovered || images.length <= 1) return;

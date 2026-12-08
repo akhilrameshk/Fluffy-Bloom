@@ -10,6 +10,7 @@ import { getCategories, getProduct, getProducts, getSettings } from '@/lib/data'
 import { pageMeta } from '@/lib/seo';
 import { breadcrumbSchema, productSchema } from '@/lib/schema';
 import { idFromSlug, inr, productPath } from '@/lib/utils';
+import type { IProduct } from '@/types';
 
 type Props = { params: { slug: string } };
 
@@ -69,6 +70,7 @@ export default async function ProductDetail({ params }: Props) {
 
   const categories = extractList(rawCats);
   const allProducts = extractList(rawAllProds);
+  const relatedItems = extractList(related) as IProduct[];
 
   const matchedCatObj =
     typeof (p as any)?.category === 'object' && (p as any)?.category
@@ -148,14 +150,12 @@ export default async function ProductDetail({ params }: Props) {
           </Box>
         </Box>
       </Section>
-      {Array.isArray(related) && related.length > 0 && categoryName && (
+      {relatedItems.length > 0 && categoryName && (
         <ProductRow
           title={`More from ${categoryName}`}
           href={catId ? `/products?cat=${catId}` : '/products'}
-          items={related}
-          wa={s?.whatsapp}
-          availableProducts={allProducts}
-          availableCategories={categories}
+          items={relatedItems}
+          wa={s?.whatsapp || ''}
         />
       )}
     </>
