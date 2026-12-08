@@ -52,6 +52,15 @@ interface InquiryModalProps {
   availableCategories?: InquiryCategory[];
   whatsappNumber?: string;
   defaultBranch?: string;
+  websiteUrl?: string;
+}
+
+function formatRupee(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.round(amount * 100) / 100 : 0;
+  const formatted = Number.isInteger(safe)
+    ? safe.toLocaleString('en-IN')
+    : safe.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  return `₹${formatted}`;
 }
 
 function parsePrice(price: unknown): number {
@@ -122,6 +131,7 @@ export default function InquiryModal({
   availableProducts = [],
   availableCategories = [],
   whatsappNumber = '9746636555',
+  websiteUrl,
 }: InquiryModalProps) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -369,7 +379,6 @@ export default function InquiryModal({
     const chosenId = getProductId(chosen);
     setItems((prev) => {
       const base = prev.length > 0 ? prev : displayItems;
-      // Add as a separate line item so each category/selection stays distinct (qty starts at 1)
       return [
         ...base,
         {
@@ -439,35 +448,62 @@ export default function InquiryModal({
 
     setError('');
 
-    const itemLines = displayItems.map((row, idx) => {
+    const currentPageUrl =
+      typeof window !== 'undefined' && window.location?.href
+        ? window.location.href
+        : '';
+    const storeUrl =
+      websiteUrl?.trim() ||
+      (typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'https://fluffybloom.in');
+
+    const itemBlocks = displayItems.map((row, idx) => {
+      const num = String(idx + 1).padStart(2, '0');
       const cat = row.categoryLabel || getProductCategoryLabel(row.product, categoryMap);
-      const catPart = cat ? ` [${cat}]` : '';
       const unit = parsePrice(row?.product?.price);
       const safeQty = Number(row?.quantity) || 1;
       const lineTotal = unit * safeQty;
 
-      const metaParts: string[] = [];
-      if (row.size.trim()) metaParts.push(`Size: ${row.size.trim()}`);
-      if (row.color.trim()) metaParts.push(`Color: ${row.color.trim()}`);
-      const metaText = metaParts.length > 0 ? `\n   └ ${metaParts.join(' | ')}` : '';
+      const lines = [`*${num}. ${row.product.name}*`];
+      if (cat) lines.push(`    Category : ${cat}`);
+      lines.push(`    Rate     : ${formatRupee(unit)} × ${safeQty} = *${formatRupee(lineTotal)}*`);
 
-      return `${idx + 1}. *${row.product.name}*${catPart} × *${safeQty}* — ${inr(lineTotal)}${metaText}`;
+      const specs: string[] = [];
+      if (row.size.trim()) specs.push(`Size: ${row.size.trim()}`);
+      if (row.color.trim()) specs.push(`Color: ${row.color.trim()}`);
+      if (specs.length > 0) {
+        lines.push(`    Specs    : ${specs.join(' | ')}`);
+      }
+
+      return lines.join('\n');
     });
 
-    const notesText = notes.trim() ? `\n📝 *Note:* ${notes.trim()}` : '';
+    const notesLine = notes.trim() ? `\n📝 *Note:* ${notes.trim()}` : '';
+    const sourcePageLine =
+      currentPageUrl && currentPageUrl !== storeUrl
+        ? `\n🔗 *Page:* ${currentPageUrl}`
+        : '';
 
     const formattedMessage = [
-      `✨ *FLUFFY BLOOM — MULTI-ITEM INQUIRY* ✨`,
-      `────────────────────────`,
-      `👤 *Customer Name:* ${trimmedName}`,
-      `📞 *Contact Number:* ${cleanPhone}`,
-      `────────────────────────`,
-      `🛍️ *Items (${selectedItemCount} items / ${totalQty} qty):*`,
-      ...itemLines,
-      `────────────────────────`,
-      `💰 *Grand Total:* ${inr(grandTotal)}${notesText}`,
-      `────────────────────────`,
-      `Please share availability and further details.`,
+      `🌸 *FLUFFY BLOOM BOUTIQUE* 🌸`,
+      `_Inquiry Estimate / Bill_`,
+      `━━━━━━━━━━━━━━━━━━━━`,
+      `👤 *Customer:* ${trimmedName}`,
+      `📞 *Contact :* ${cleanPhone}`,
+      `━━━━━━━━━━━━━━━━━━━━`,
+      `🛍️ *ITEMS (${selectedItemCount} ${selectedItemCount === 1 ? 'item' : 'items'} · ${totalQty} qty)*`,
+      ``,
+      itemBlocks.join('\n\n'),
+      `━━━━━━━━━━━━━━━━━━━━`,
+      `📦 *Items:* ${selectedItemCount}  |  *Qty:* ${totalQty}`,
+      `💰 *GRAND TOTAL: ${formatRupee(grandTotal)}*${notesLine}`,
+      `━━━━━━━━━━━━━━━━━━━━`,
+      `_Please share stock availability & details._`,
+      ``,
+      `🏪 *Fluffy Bloom Boutique*`,
+      `📍 Cherthala & Alappuzha, Kerala`,
+      `🌐 *Website:* ${storeUrl}${sourcePageLine}`,
     ].join('\n');
 
     const url = waLink(whatsappNumber, formattedMessage);
