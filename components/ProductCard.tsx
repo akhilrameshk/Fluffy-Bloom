@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Box, Button, Paper, Typography, WhatsAppIcon } from './ui';
 import ProductImage from './ProductImage';
@@ -34,6 +34,35 @@ function resolveCategoryName(p: any, availableCategories: any[] = []): string {
   return '';
 }
 
+function extractProductImages(p: any): string[] {
+  const list: string[] = [];
+  const seen = new Set<string>();
+
+  const addSrc = (val: unknown) => {
+    if (!val) return;
+    const src =
+      typeof val === 'string'
+        ? val.trim()
+        : typeof val === 'object'
+        ? String((val as any)?.url || (val as any)?.src || '').trim()
+        : '';
+    if (src && !seen.has(src)) {
+      seen.add(src);
+      list.push(src);
+    }
+  };
+
+  if (Array.isArray(p?.images)) {
+    for (const img of p.images) addSrc(img);
+  }
+  if (Array.isArray(p?.gallery)) {
+    for (const img of p.gallery) addSrc(img);
+  }
+  addSrc(p?.image);
+
+  return list;
+}
+
 export default function ProductCard({
   p,
   wa,
@@ -48,6 +77,22 @@ export default function ProductCard({
   availableCategories?: any[];
 }) {
   const [openModal, setOpenModal] = useState(false);
+  const [activeImgIdx, setActiveImgIdx] = useState(0);
+  const [isHovered, setIsHovered] = useState(false);
+
+  const images = useMemo(() => extractProductImages(p), [p]);
+
+  useEffect(() => {
+    setActiveImgIdx(0);
+  }, [p?._id, p?.id, images.length]);
+
+  useEffect(() => {
+    if (!isHovered || images.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setActiveImgIdx((prev) => (prev + 1) % images.length);
+    }, 1200);
+    return () => window.clearInterval(timer);
+  }, [isHovered, images.length]);
 
   if (!p) return null;
 
@@ -60,10 +105,17 @@ export default function ProductCard({
       ? (p as any).category
       : categoryName || (p as any)?.category || '';
 
+  const currentImage = images[activeImgIdx] || p.image;
+
   return (
     <>
       <Paper
         component="article"
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => {
+          setIsHovered(false);
+          setActiveImgIdx(0);
+        }}
         sx={{
           p: showDescription ? { xs: 2, sm: 2.5 } : 2,
           width: '100%',
@@ -82,14 +134,62 @@ export default function ProductCard({
           },
         }}
       >
-        <Link href={href} style={{ display: 'block', textDecoration: 'none' }}>
-          <ProductImage
-            src={p.image}
-            alt={p.name || 'Product'}
-            radius={2.5}
-            bg="#f4efe9"
-          />
-        </Link>
+        <Box sx={{ position: 'relative' }}>
+          <Link href={href} style={{ display: 'block', textDecoration: 'none' }}>
+            <ProductImage
+              src={currentImage}
+              alt={`${p.name || 'Product'}${images.length > 1 ? ` (${activeImgIdx + 1})` : ''}`}
+              radius={2.5}
+              bg="#f4efe9"
+            />
+          </Link>
+
+          {images.length > 1 && (
+            <Box
+              sx={{
+                position: 'absolute',
+                left: '50%',
+                bottom: 8,
+                transform: 'translateX(-50%)',
+                px: 0.9,
+                py: 0.4,
+                borderRadius: 999,
+                bgcolor: 'rgba(15, 10, 14, 0.72)',
+                backdropFilter: 'blur(6px)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 0.55,
+              }}
+            >
+              {images.map((_, idx) => {
+                const active = idx === activeImgIdx;
+                return (
+                  <Box
+                    key={idx}
+                    component="button"
+                    type="button"
+                    aria-label={`View image ${idx + 1}`}
+                    onClick={(e: React.MouseEvent) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setActiveImgIdx(idx);
+                    }}
+                    sx={{
+                      width: active ? 14 : 6,
+                      height: 6,
+                      p: 0,
+                      border: 0,
+                      borderRadius: 999,
+                      cursor: 'pointer',
+                      bgcolor: active ? 'primary.main' : 'rgba(255, 255, 255, 0.45)',
+                      transition: 'all 0.2s ease',
+                    }}
+                  />
+                );
+              })}
+            </Box>
+          )}
+        </Box>
 
         {/* Product Title (Left) + Price (Right) */}
         <Box
@@ -187,7 +287,7 @@ export default function ProductCard({
           name: p.name || 'Boutique Item',
           category: categoryRef,
           categoryName,
-          image: p.image,
+          image: currentImage,
           price: p.price,
         }}
       />
